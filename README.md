@@ -157,4 +157,4 @@ Team project. Members, from the commit history:
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE), the license of the parent repository.
+[MIT](LICENSE).
