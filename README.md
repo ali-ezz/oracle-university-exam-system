@@ -1,109 +1,160 @@
-# Oracle University Exam Management System
+# Oracle University Exam System
 
-A comprehensive Oracle PL/SQL implementation for managing university exams, student registrations, grades, warnings, and audit trails.
+An Oracle SQL and PL/SQL team project that models course registration, exam results, academic warnings and auditing for a university.
 
-## Overview
+Team project. This repository is a fork of [Ahmedbakr78/University-Exam-Management-System-Oracle](https://github.com/Ahmedbakr78/University-Exam-Management-System-Oracle).
 
-This repository contains a complete exam management solution built using Oracle SQL and PL/SQL scripts. It is designed for university database administrators, faculty, and academic IT teams who need a reliable, role-based system for student enrollment, exam scheduling, grade processing, and policy enforcement.
+## Data model
 
-## Problem Solved
+The eight tables created by `03_USER1_CREATE_TABLES.sql` in the `USER1` schema. The diagram is drawn from the `CREATE TABLE` statements.
 
-Many academic institutions require a centralized system to manage student course registration, prerequisite validation, exam scoring, grade authorization, warnings, and audit logging. This project provides a secure, database-driven workflow for those operations using Oracle database features.
+```mermaid
+erDiagram
+    Professors |o--o{ Courses : teaches
+    Courses |o--o{ Courses : "is prerequisite of"
+    Students ||--o{ Register : makes
+    Courses ||--o{ Register : "is taken in"
+    Courses ||--o{ Exams : has
+    Register ||--o{ ExamResults : receives
+    Students ||--o{ Warnings : gets
+
+    Professors {
+        NUMBER id PK
+        VARCHAR2 name
+        VARCHAR2 department
+    }
+    Courses {
+        NUMBER id PK
+        VARCHAR2 name
+        NUMBER professor_id FK
+        NUMBER credit_hours "1 to 6"
+        NUMBER prerequisite_course_id FK
+    }
+    Students {
+        NUMBER id PK
+        VARCHAR2 name
+        VARCHAR2 academic_status "Active, Suspended, Graduated"
+        NUMBER total_credits
+    }
+    Register {
+        NUMBER id PK
+        NUMBER student_id FK "unique with course_id"
+        NUMBER course_id FK
+    }
+    Exams {
+        NUMBER id PK
+        NUMBER course_id FK
+        DATE exam_date
+        VARCHAR2 exam_type "Midterm, Final, Quiz"
+    }
+    ExamResults {
+        NUMBER id PK
+        NUMBER registration_id FK
+        NUMBER score "0 to 100"
+        VARCHAR2 grade
+        VARCHAR2 status "Pass, Fail"
+    }
+    Warnings {
+        NUMBER id PK
+        NUMBER student_id FK
+        VARCHAR2 warning_reason
+        DATE warning_date
+    }
+    AuditTrail {
+        NUMBER id PK
+        VARCHAR2 table_name
+        VARCHAR2 operation
+        VARCHAR2 old_data
+        VARCHAR2 new_data
+        TIMESTAMP timestamp
+    }
+```
+
+`AuditTrail` has no foreign keys. The other scripts also create `DBUserCreationLog`, `GradeUpdaters` and `BlockingSessionsLog` (in `MANAGER_ADMIN`) and `BlockingDemo` (in `USER1`).
 
 ## Features
 
-- User and role management with least-privilege deployment
-- Course registration with prerequisite enforcement
-- Automated grade calculation and pass/fail assignment
-- Academic warning generation for failing students
-- Student suspension workflow based on repeated warnings
-- GPA calculation and grade authorization controls
-- Audit trail for registration, grade, and status changes
-- Exam schedule reporting and course performance summaries
-- Transaction-safe batch grade update operations
-- Blocker-waiter deadlock and session-lock demonstration
+- Creates an administrator account and two working accounts, and logs the creation of the working accounts.
+- A trigger blocks registration when the prerequisite course has not been passed.
+- `calculate_grade` turns a score into a letter grade (A to D pass, F fail).
+- `issue_warnings_for_failures` warns students with two or more failed results.
+- `suspend_students_with_warnings` suspends active students with three or more warnings.
+- `calculate_gpa` computes a credit-weighted GPA.
+- Triggers record registration inserts and deletes in `AuditTrail`; the suspension procedure records status changes there too.
+- A trigger allows only listed users to change grades.
+- Procedures print a course performance report and the exam schedule.
+- `update_multiple_grades` updates a comma-separated list of exam result IDs and rolls back if one is invalid.
+- A script demonstrating blocking and waiting sessions.
 
-## Tech Stack
+## Setup and run
 
-- Oracle Database
-- PL/SQL
-- SQL scripts
+You need an Oracle Database, SQL*Plus (or a compatible client) and access to a `SYSDBA` account.
 
-## Prerequisites
+> **Warning:** use a disposable database. Script 01 kills the sessions of, and drops, any existing `MANAGER_ADMIN`, `USER1` and `USER2` accounts with all their objects. It also grants the `DBA` role to `MANAGER_ADMIN`.
 
-- Oracle Database instance
-- SQL*Plus, SQLcl, or equivalent Oracle client
-- Access to a SYSDBA account and the ability to create users and schemas
+```bash
+git clone https://github.com/ali-ezz/oracle-university-exam-system.git
+cd oracle-university-exam-system
+```
 
-## Installation
-
-1. Clone the repository to your local machine:
-   ```bash
-   git clone https://github.com/ali-ezz/University-Exam-Management-System-Oracle.git
-   cd University-Exam-Management-System-Oracle
-   ```
-2. Review connection settings and environment placeholders in `.env.example`.
-3. Execute the SQL scripts in the order shown below using the appropriate Oracle user account.
-
-## Usage
-
-Run the scripts in sequence to deploy the system and verify functionality:
-
-1. `01_SYS_CREATE_MANAGER.sql` as `SYS`
-2. `02_MANAGER_CREATE_USERS.sql` as `MANAGER_ADMIN`
-3. `03_USER1_CREATE_TABLES.sql` as `USER1`
-4. `04_USER2_INSERT_DATA.sql` as `USER2`
-5. `05_MANAGER_PLSQL_FEATURES.sql` as `MANAGER_ADMIN`
-6. `06_TESTING_ALL_FEATURES.sql` as `MANAGER_ADMIN`
-7. `07_BLOCKER_WAITING_DEMO.sql` as `MANAGER_ADMIN`
-
-### Example
+Start `sqlplus /nolog` in that folder and run the scripts in order. Replace `ORCL` with your connect identifier. SQL*Plus asks for each password.
 
 ```sql
-CONNECT sys/your_sys_password AS SYSDBA
+CONNECT sys@ORCL AS SYSDBA
 @01_SYS_CREATE_MANAGER.sql
-CONNECT manager123@ORCL
+
+CONNECT manager_admin@ORCL
 @02_MANAGER_CREATE_USERS.sql
-CONNECT user1pass@ORCL
+
+CONNECT user1@ORCL
 @03_USER1_CREATE_TABLES.sql
-CONNECT user2pass@ORCL
+
+CONNECT user2@ORCL
 @04_USER2_INSERT_DATA.sql
-``` 
 
-## Project Structure
+CONNECT manager_admin@ORCL
+@05_MANAGER_PLSQL_FEATURES.sql
+@06_TESTING_ALL_FEATURES.sql
+@07_BLOCKER_WAITING_DEMO.sql
+```
 
-- `01_SYS_CREATE_MANAGER.sql` — root setup and manager creation
-- `02_MANAGER_CREATE_USERS.sql` — user creation and grant management
-- `03_USER1_CREATE_TABLES.sql` — schema and table creation
-- `04_USER2_INSERT_DATA.sql` — sample data insertion
-- `05_MANAGER_PLSQL_FEATURES.sql` — triggers, functions, procedures, and business logic
-- `06_TESTING_ALL_FEATURES.sql` — end-to-end feature validation
-- `07_BLOCKER_WAITING_DEMO.sql` — lock and session management demonstration
-- `.env.example` — database connection placeholder values
-- `LICENSE` — open-source license
-- `.gitignore` — ignored local files and temp artifacts
-- `requirements.txt` — optional dependency references
-- `CONTRIBUTING.md` — contribution guidelines
-- `CHANGELOG.md` — release notes and version history
-- `.github/` — issue and pull request templates
+To see one session actually block another, follow the two-window steps that script 07 prints.
 
-## Results
+### Demo passwords
 
-This repository delivers a structured Oracle database application with:
+The account passwords written in scripts 01 and 02 (repeated in comments and messages in other scripts) and in `.env.example` are classroom demo values. Change them before any real use. `.env.example` is a reference only; the SQL scripts do not read it.
 
-- role-based deployment and permission control
-- validation of prerequisites and academic policy enforcement
-- audit-ready change tracking for critical operations
-- automated workflows for warnings, suspensions, and grade updates
-- demonstration of Oracle locking behavior and session management
+## What was checked
 
-## Future Improvements
+The README and diagram were compared with the SQL source. **The scripts were not run here**, so neither the deployment nor the tests in script 06 are verified.
 
-- Add automated deployment scripts for Oracle CLI environments
-- Build a web or desktop UI for student and administrator workflows
-- Add unit tests for PL/SQL procedures and validation packages
-- Publish database diagrams and ER design documentation
+## Limitations
+
+- `MANAGER_ADMIN` receives the `DBA` role and broad `ANY` privileges, which is far more than least privilege.
+- Passwords are hard-coded in the scripts.
+- There is no application or user interface; everything runs from a SQL client.
+- Some checks in script 06, such as an unauthorised grade update, are described as manual steps.
+
+## Project structure
+
+```text
+01_SYS_CREATE_MANAGER.sql        administrator account (run as SYSDBA)
+02_MANAGER_CREATE_USERS.sql      USER1, USER2, creation log, grade updaters
+03_USER1_CREATE_TABLES.sql       tables and grants
+04_USER2_INSERT_DATA.sql         sample data
+05_MANAGER_PLSQL_FEATURES.sql    triggers, functions, procedures
+06_TESTING_ALL_FEATURES.sql      feature tests
+07_BLOCKER_WAITING_DEMO.sql      blocking and waiting demo
+.env.example                     connection placeholders
+```
+
+## Team
+
+Team project. Members, from the commit history:
+
+- [Ahmedbakr78](https://github.com/Ahmedbakr78)
+- Ali Alyan ([ali-ezz](https://github.com/ali-ezz))
 
 ## License
 
-This project is licensed under the MIT License. See `LICENSE` for details.
+[GNU Affero General Public License v3.0](LICENSE), the license of the parent repository.
